@@ -147,9 +147,11 @@ The lab is for testing only. Nothing in it is invoked. Run `down` when finished.
   boundaries, service control policies and resource policies are not
   evaluated, so a finding can be blocked elsewhere. Statements with a
   `Condition` are reported one severity level lower, with a note.
-- Only statements that apply to all resources (`*`, or every resource of a
-  service) are flagged. A dangerous action scoped to named resources is not
-  reported.
+- Only statements that apply to all resources are flagged: `*`, every
+  resource of a service (`arn:aws:s3:::*`), or every resource of a type
+  (`arn:aws:iam::*:role/*`, `arn:aws:secretsmanager:*:*:secret:*`). A
+  dangerous action scoped to named resources or a name prefix
+  (`role/app-*`) is not reported.
 - Gateway targets other than Lambda (OpenAPI, MCP servers, API Gateway,
   connectors) are listed but their downstream permissions are not analyzed.
 - AgentCore policy engines, memory, browsers and identity providers are not
