@@ -6,7 +6,7 @@ import json
 from collections import Counter, OrderedDict
 
 from . import rules as R
-from .analyzer import display_name
+from .analyzer import display_name, is_incomplete
 
 
 def to_json(snapshot: dict, findings: list) -> str:
@@ -18,6 +18,7 @@ def to_json(snapshot: dict, findings: list) -> str:
             "agents_scanned": len(snapshot.get("agents") or []),
             "summary": {sev: counts.get(sev, 0) for sev in reversed(R.SEVERITIES)},
             "findings": [f.to_dict() for f in findings],
+            "incomplete_agents": [display_name(a) for a in snapshot.get("agents") or [] if is_incomplete(a)],
             "collection_errors": snapshot.get("errors") or [],
         },
         indent=2,
@@ -39,15 +40,22 @@ def to_text(snapshot: dict, findings: list) -> str:
         by_agent.setdefault(f.agent, []).append(f)
 
     flagged = set(by_agent)
+    incomplete = {display_name(a) for a in agents if is_incomplete(a)}
     for agent in agents:
         name = display_name(agent)
         if name not in flagged:
-            lines.append("[ok] %s: no findings" % name)
+            if name in incomplete:
+                lines.append("[incomplete] %s: no findings, but not everything could be read "
+                             "(see collection errors)" % name)
+            else:
+                lines.append("[ok] %s: no findings" % name)
     if len(flagged) < len(agents):
         lines.append("")
 
     for agent, items in by_agent.items():
         lines.append("== %s ==" % agent)
+        if agent in incomplete:
+            lines.append("  [incomplete] not everything could be read (see collection errors); findings may be missing")
         for f in items:
             lines.append("  [%s] %s %s" % (f.severity.upper(), f.rule_id, f.title))
             lines.append("      where:    %s / %s" % (f.subject, f.policy))
