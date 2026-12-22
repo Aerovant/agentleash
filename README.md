@@ -77,8 +77,9 @@ Exit status is `1` when any finding is at or above `--fail-on` (default
 | AGT012 | low | Code interpreter is enabled |
 | AGT013 | critical | Gateway accepts unauthenticated requests (`authorizerType: NONE`) |
 | AGT015 | medium | Code interpreter has an execution role and public network access |
+| AGT016 | high | Role can change agent configuration or guardrails (`bedrock:UpdateAgent`, `bedrock:DeleteGuardrail`, `bedrock-agentcore:UpdateGatewayTarget`, ...) |
 
-Rules AGT001 to AGT008 apply to each agent's own role and to the role of each
+Rules AGT001 to AGT008 and AGT016 apply to each agent's own role and to the role of each
 Lambda tool. Findings on a tool's role are labelled with the tool name.
 
 ## Permissions the scanner needs

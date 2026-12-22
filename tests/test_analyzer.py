@@ -142,3 +142,26 @@ def test_cli_exit_codes(tmp_path, capsys):
     assert main(["analyze", str(clean)]) == 0
 
     assert main(["analyze", str(tmp_path / "missing.json")]) == 2
+
+
+def test_agent_config_changes_are_flagged():
+    doc = _doc({"Effect": "Allow",
+                "Action": ["bedrock:UpdateAgent", "bedrock-agentcore:UpdateGateway*", "bedrock:DeleteGuardrail"],
+                "Resource": "*"})
+    findings = analyze_policy_document(doc, CTX)
+    assert _ids(findings) == ["AGT016"]
+    assert findings[0].severity == "high"
+    assert findings[0].evidence == ["bedrock:UpdateAgent", "bedrock:DeleteGuardrail",
+                                    "bedrock-agentcore:UpdateGateway", "bedrock-agentcore:UpdateGatewayTarget"]
+
+
+def test_agent_config_read_only_or_scoped_is_not_flagged():
+    read_only = _doc({"Effect": "Allow",
+                      "Action": ["bedrock:GetAgent", "bedrock:ListAgents", "bedrock-agentcore:GetGateway*",
+                                 "bedrock:ApplyGuardrail"],
+                      "Resource": "*"})
+    assert analyze_policy_document(read_only, CTX) == []
+
+    scoped = _doc({"Effect": "Allow", "Action": "bedrock:UpdateAgent",
+                   "Resource": "arn:aws:bedrock:us-east-1:111122223333:agent/AGENT1"})
+    assert analyze_policy_document(scoped, CTX) == []
