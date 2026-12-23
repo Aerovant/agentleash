@@ -13,6 +13,7 @@ from botocore.stub import Stubber
 
 from agentleash.analyzer import analyze_snapshot
 from agentleash.collector import Collector
+from agentleash.report import to_json, to_text
 
 NOW = datetime.datetime(2026, 1, 1)
 ACCT = "111122223333"
@@ -203,3 +204,75 @@ def test_service_failure_is_recorded_not_raised(session):
     collector = Collector(session, REGION)
     assert collector.collect_classic() == []
     assert "bedrock agents classic" in collector.errors[0]
+
+
+def _stub_classic_agents(bedrock, *ids):
+    """Agents with a guardrail and no action groups, all sharing the role 'shared-role'."""
+    bedrock.add_response("list_agents", {"agentSummaries": [
+        {"agentId": i, "agentName": i.lower(), "agentStatus": "PREPARED", "updatedAt": NOW} for i in ids]}, {})
+    for i in ids:
+        bedrock.add_response("get_agent", {"agent": {
+            "agentId": i, "agentName": i.lower(),
+            "agentArn": "arn:aws:bedrock:%s:%s:agent/%s" % (REGION, ACCT, i), "agentVersion": "DRAFT",
+            "agentStatus": "PREPARED", "idleSessionTTLInSeconds": 600,
+            "guardrailConfiguration": {"guardrailIdentifier": "abc", "guardrailVersion": "1"},
+            "agentResourceRoleArn": _role_arn("shared-role"), "createdAt": NOW, "updatedAt": NOW}}, {"agentId": i})
+        bedrock.add_response("list_agent_action_groups", {"actionGroupSummaries": []},
+                             {"agentId": i, "agentVersion": "DRAFT"})
+
+
+def test_unreadable_role_is_reported_incomplete_not_ok(session):
+    # The role is read once and cached, so the second agent has no error line of its own.
+    _stub_classic_agents(session.stubs["bedrock-agent"], "AGENT00001", "AGENT00002")
+    session.stubs["iam"].add_client_error("get_role", "AccessDenied", "not authorized")
+    session.activate()
+    collector = Collector(session, REGION)
+    snapshot = {"agents": collector.collect_classic(), "errors": collector.errors}
+    session.assert_done()
+
+    text = to_text(snapshot, analyze_snapshot(snapshot))
+    assert "[ok]" not in text
+    assert text.count("[incomplete]") == 2
+    assert json.loads(to_json(snapshot, []))["incomplete_agents"] == [
+        "agent00001 (bedrock-classic)", "agent00002 (bedrock-classic)"]
+
+
+def test_fully_read_agent_is_still_ok(session):
+    _stub_classic_agents(session.stubs["bedrock-agent"], "AGENT00001")
+    _stub_role(session.stubs["iam"], "shared-role",
+               _trust("bedrock.amazonaws.com", {"StringEquals": {"aws:SourceAccount": ACCT}}))
+    session.activate()
+    collector = Collector(session, REGION)
+    snapshot = {"agents": collector.collect_classic(), "errors": collector.errors}
+    session.assert_done()
+
+    assert "[ok] agent00001" in to_text(snapshot, analyze_snapshot(snapshot))
+    assert json.loads(to_json(snapshot, []))["incomplete_agents"] == []
+
+
+def test_unreadable_lambda_tool_marks_gateway_incomplete(session):
+    ac, lam = session.stubs["bedrock-agentcore-control"], session.stubs["lambda"]
+    lambda_arn = "arn:aws:lambda:%s:%s:function:tool-fn" % (REGION, ACCT)
+    ac.add_response("list_gateway_targets", {"items": [{
+        "targetId": "TARGET0001", "name": "tool", "status": "READY", "createdAt": NOW, "updatedAt": NOW}]},
+        {"gatewayIdentifier": "gw-abcdefghij"})
+    ac.add_response("get_gateway_target", {
+        "gatewayArn": "arn:aws:bedrock-agentcore:%s:%s:gateway/gw-abcdefghij" % (REGION, ACCT),
+        "targetId": "TARGET0001", "createdAt": NOW, "updatedAt": NOW, "status": "READY", "name": "tool",
+        "targetConfiguration": {"mcp": {"lambda": {"lambdaArn": lambda_arn, "toolSchema": {"inlinePayload": [
+            {"name": "t", "description": "d", "inputSchema": {"type": "object"}}]}}}},
+        "credentialProviderConfigurations": [{"credentialProviderType": "GATEWAY_IAM_ROLE"}]},
+        {"gatewayIdentifier": "gw-abcdefghij", "targetId": "TARGET0001"})
+    lam.add_client_error("get_function_configuration", "AccessDeniedException", "not authorized")
+    session.activate()
+    collector = Collector(session, REGION)
+    entry = collector._entry("agentcore-gateway", "gw-abcdefghij", "gw")
+    entry["authorizer_type"] = "NONE"  # gives the gateway a finding, so it is not in the [ok] list
+    entry["tools"] = collector._gateway_targets(collector.session.client("bedrock-agentcore-control"),
+                                                "gw-abcdefghij", entry)
+    session.assert_done()
+    snapshot = {"agents": [entry], "errors": collector.errors}
+
+    text = to_text(snapshot, analyze_snapshot(snapshot))
+    assert "AGT013" in text
+    assert "[incomplete] not everything could be read" in text

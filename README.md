@@ -121,7 +121,11 @@ Lambda tool. Findings on a tool's role are labelled with the tool name.
 ```
 
 If a service or call is unavailable, the scan continues and lists it under
-"collection errors".
+"collection errors". An agent whose role, tools or policies could not all be
+read is marked `[incomplete]` instead of `[ok]`, and listed under
+`incomplete_agents` in the JSON report. This does not change the exit status,
+so a CI gate should also check that `incomplete_agents` and
+`collection_errors` are empty.
 
 ## Test lab
 
@@ -148,9 +152,11 @@ The lab is for testing only. Nothing in it is invoked. Run `down` when finished.
   boundaries, service control policies and resource policies are not
   evaluated, so a finding can be blocked elsewhere. Statements with a
   `Condition` are reported one severity level lower, with a note.
-- Only statements that apply to all resources (`*`, or every resource of a
-  service) are flagged. A dangerous action scoped to named resources is not
-  reported.
+- Only statements that apply to all resources are flagged: `*`, every
+  resource of a service (`arn:aws:s3:::*`), or every resource of a type
+  (`arn:aws:iam::*:role/*`, `arn:aws:secretsmanager:*:*:secret:*`). A
+  dangerous action scoped to named resources or a name prefix
+  (`role/app-*`) is not reported.
 - Gateway targets other than Lambda (OpenAPI, MCP servers, API Gateway,
   connectors) are listed but their downstream permissions are not analyzed.
 - AgentCore policy engines, memory, browsers and identity providers are not

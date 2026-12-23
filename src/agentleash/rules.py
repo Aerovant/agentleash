@@ -184,6 +184,28 @@ AGENT_CONFIG_ACTIONS = [
     "bedrock-agentcore:UpdateGatewayTarget",
 ]
 
+# Resource parts of an ARN (after "arn:partition:service:region:account:") that
+# name every resource of one type, so they are as broad as "*" for the actions
+# above. Matched exactly: "role/*" is broad, "role/app-*" or "bucket/*" is not.
+ALL_OF_TYPE_RESOURCES = {
+    "s3": ("*/*",),
+    "iam": ("role/*", "user/*", "group/*", "policy/*"),
+    "secretsmanager": ("secret:*",),
+    "ssm": ("parameter/*", "parameter*"),
+    "kms": ("key/*",),
+    "dynamodb": ("table/*",),
+    "lambda": ("function:*", "function:*:*"),
+    "logs": ("log-group:*", "log-group:*:*"),
+    "rds": ("db:*", "cluster:*"),
+    "ec2": ("instance/*",),
+    "cloudtrail": ("trail/*",),
+    "cloudformation": ("stack/*", "stack/*/*"),
+    "glue": ("devEndpoint/*",),
+    "ecr": ("repository/*",),
+    "bedrock": ("foundation-model/*",),
+    "guardduty": ("detector/*",),
+}
+
 # AWS managed policies flagged by ARN suffix: name -> severity
 BROAD_MANAGED_POLICIES = {
     "AdministratorAccess": "critical",

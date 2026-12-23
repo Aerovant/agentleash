@@ -38,6 +38,42 @@ def test_broad_resource_detection():
     assert not is_broad_resource({})
 
 
+def test_broad_resource_every_resource_of_a_type():
+    for arn in ("arn:aws:iam::111122223333:role/*", "arn:aws:iam::*:role/*",
+                "arn:aws:s3:::*/*", "arn:aws:secretsmanager:us-east-1:111122223333:secret:*",
+                "arn:aws:lambda:*:*:function:*", "arn:aws:ssm:us-east-1:111122223333:parameter/*",
+                "arn:aws-us-gov:dynamodb:*:*:table/*"):
+        assert is_broad_resource({"Resource": arn}), arn
+
+
+def test_scoped_resources_of_a_type_are_not_broad():
+    for arn in ("arn:aws:iam::111122223333:role/app-*", "arn:aws:iam::111122223333:role/service-role/*",
+                "arn:aws:s3:::bucket/*", "arn:aws:secretsmanager:us-east-1:111122223333:secret:prod/db-*",
+                "arn:aws:lambda:us-east-1:111122223333:function:tool-fn",
+                "arn:aws:execute-api:us-east-1:111122223333:abc123/*", "role/*", "not-an-arn"):
+        assert not is_broad_resource({"Resource": arn}), arn
+
+
+def test_passrole_on_every_role_is_privesc():
+    findings = analyze_policy_document(
+        _doc({"Effect": "Allow", "Action": ["iam:PassRole", "lambda:CreateFunction"],
+              "Resource": "arn:aws:iam::111122223333:role/*"}), CTX)
+    assert _ids(findings) == ["AGT003"]
+    assert findings[0].evidence == ["iam:PassRole", "lambda:CreateFunction"]
+
+
+def test_passrole_on_one_named_role_is_not_flagged():
+    doc = _doc({"Effect": "Allow", "Action": "iam:PassRole",
+                "Resource": "arn:aws:iam::111122223333:role/agent-tool-role"})
+    assert analyze_policy_document(doc, CTX) == []
+
+
+def test_get_secret_on_every_secret_is_data_read():
+    doc = _doc({"Effect": "Allow", "Action": "secretsmanager:GetSecretValue",
+                "Resource": "arn:aws:secretsmanager:us-east-1:111122223333:secret:*"})
+    assert _ids(analyze_policy_document(doc, CTX)) == ["AGT004"]
+
+
 def test_admin_statement_is_single_critical_finding():
     findings = analyze_policy_document(_doc({"Effect": "Allow", "Action": "*", "Resource": "*"}), CTX)
     assert _ids(findings) == ["AGT001"]

@@ -24,8 +24,11 @@ class Collector:
         self._roles = {}
         self.errors = []
 
-    def _note(self, where: str, exc: Exception) -> None:
+    def _note(self, where: str, exc: Exception, item=None) -> None:
+        """Record a failed call. ``item`` is the agent, tool or role that could not be fully read."""
         self.errors.append("%s: %s" % (where, exc))
+        if item is not None:
+            item["incomplete"] = True
 
     # ---------- IAM ----------
 
@@ -56,10 +59,10 @@ class Collector:
                             PolicyArn=att["PolicyArn"], VersionId=version
                         )["PolicyVersion"]["Document"]
                     except Exception as exc:  # noqa: BLE001 - record and keep going
-                        self._note("policy %s" % att["PolicyArn"], exc)
+                        self._note("policy %s" % att["PolicyArn"], exc, role)
                     role["attached_policies"].append(entry)
         except Exception as exc:  # noqa: BLE001
-            self._note("role %s" % role_arn, exc)
+            self._note("role %s" % role_arn, exc, role)
         self._roles[role_arn] = role
         return role
 
@@ -97,7 +100,7 @@ class Collector:
                     entry["network_mode"] = (detail.get("networkConfiguration") or {}).get("networkMode")
                     entry["jwt_authorizer"] = bool((detail.get("authorizerConfiguration") or {}).get("customJWTAuthorizer"))
                 except Exception as exc:  # noqa: BLE001
-                    self._note("runtime %s" % item["agentRuntimeId"], exc)
+                    self._note("runtime %s" % item["agentRuntimeId"], exc, entry)
                 out.append(entry)
         return out
 
@@ -113,7 +116,7 @@ class Collector:
                     entry["tools"] = [{"name": t.get("name") or t.get("type"), "type": t.get("type")}
                                       for t in detail.get("tools") or []]
                 except Exception as exc:  # noqa: BLE001
-                    self._note("harness %s" % item["harnessId"], exc)
+                    self._note("harness %s" % item["harnessId"], exc, entry)
                 out.append(entry)
         return out
 
@@ -130,12 +133,12 @@ class Collector:
                     entry["authorizer_type"] = detail.get("authorizerType") or entry["authorizer_type"]
                     entry["role"] = self.get_role(detail.get("roleArn", ""))
                 except Exception as exc:  # noqa: BLE001
-                    self._note("gateway %s" % gid, exc)
-                entry["tools"] = self._gateway_targets(ac, gid)
+                    self._note("gateway %s" % gid, exc, entry)
+                entry["tools"] = self._gateway_targets(ac, gid, entry)
                 out.append(entry)
         return out
 
-    def _gateway_targets(self, ac, gid: str) -> list:
+    def _gateway_targets(self, ac, gid: str, entry: dict) -> list:
         tools = []
         try:
             for page in ac.get_paginator("list_gateway_targets").paginate(gatewayIdentifier=gid):
@@ -153,10 +156,10 @@ class Collector:
                             tool["lambda_arn"] = lambda_arn
                             tool["lambda_role"] = self._lambda_role(lambda_arn)
                     except Exception as exc:  # noqa: BLE001
-                        self._note("gateway target %s" % item.get("name"), exc)
+                        self._note("gateway target %s" % item.get("name"), exc, tool)
                     tools.append(tool)
         except Exception as exc:  # noqa: BLE001
-            self._note("targets for gateway %s" % gid, exc)
+            self._note("targets for gateway %s" % gid, exc, entry)
         return tools
 
     def _code_interpreters(self, ac) -> list:
@@ -171,7 +174,7 @@ class Collector:
                     entry["role"] = self.get_role(detail.get("executionRoleArn", ""))
                     entry["network_mode"] = (detail.get("networkConfiguration") or {}).get("networkMode")
                 except Exception as exc:  # noqa: BLE001
-                    self._note("code interpreter %s" % cid, exc)
+                    self._note("code interpreter %s" % cid, exc, entry)
                 out.append(entry)
         return out
 
@@ -196,14 +199,14 @@ class Collector:
                                                   "version": guard.get("guardrailVersion")}
                         entry["role"] = self.get_role(detail.get("agentResourceRoleArn", ""))
                     except Exception as exc:  # noqa: BLE001
-                        self._note("agent %s" % agent_id, exc)
-                    entry["tools"] = self._action_groups(bedrock, agent_id)
+                        self._note("agent %s" % agent_id, exc, entry)
+                    entry["tools"] = self._action_groups(bedrock, agent_id, entry)
                     agents.append(entry)
         except Exception as exc:  # noqa: BLE001
             self._note("bedrock agents classic", exc)
         return agents
 
-    def _action_groups(self, bedrock, agent_id: str) -> list:
+    def _action_groups(self, bedrock, agent_id: str, entry: dict) -> list:
         groups = []
         try:
             paginator = bedrock.get_paginator("list_agent_action_groups")
@@ -221,10 +224,10 @@ class Collector:
                             group["lambda_arn"] = executor["lambda"]
                             group["lambda_role"] = self._lambda_role(executor["lambda"])
                     except Exception as exc:  # noqa: BLE001
-                        self._note("action group %s" % summary.get("actionGroupName"), exc)
+                        self._note("action group %s" % summary.get("actionGroupName"), exc, group)
                     groups.append(group)
         except Exception as exc:  # noqa: BLE001
-            self._note("action groups for agent %s" % agent_id, exc)
+            self._note("action groups for agent %s" % agent_id, exc, entry)
         return groups
 
     # ---------- entry point ----------
