@@ -239,6 +239,14 @@ def display_name(agent: dict) -> str:
     return "%s (%s)" % (name, kind) if kind else name
 
 
+def is_incomplete(agent: dict) -> bool:
+    """True when the collector could not read the agent, a tool, or a role behind either."""
+    parts = [agent, agent.get("role")]
+    for tool in agent.get("tools") or agent.get("action_groups") or []:
+        parts += [tool, tool.get("lambda_role")]
+    return any(part.get("incomplete") for part in parts if isinstance(part, dict))
+
+
 def analyze_agent(agent: dict) -> list:
     kind = agent.get("kind") or CLASSIC
     role_label = ROLE_LABELS.get(kind, "agent role")

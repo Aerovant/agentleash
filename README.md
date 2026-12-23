@@ -120,7 +120,11 @@ Lambda tool. Findings on a tool's role are labelled with the tool name.
 ```
 
 If a service or call is unavailable, the scan continues and lists it under
-"collection errors".
+"collection errors". An agent whose role, tools or policies could not all be
+read is marked `[incomplete]` instead of `[ok]`, and listed under
+`incomplete_agents` in the JSON report. This does not change the exit status,
+so a CI gate should also check that `incomplete_agents` and
+`collection_errors` are empty.
 
 ## Test lab
 
