@@ -58,12 +58,21 @@ def match_actions(patterns: list, targets: list) -> list:
     return hits
 
 
+def _is_all_of_type(arn: str) -> bool:
+    """True for an ARN that names every resource of one type, e.g. ``arn:aws:iam::*:role/*``."""
+    parts = arn.split(":", 5)
+    if len(parts) != 6 or parts[0] != "arn":
+        return False
+    return parts[5] in R.ALL_OF_TYPE_RESOURCES.get(parts[2].lower(), ())
+
+
 def is_broad_resource(statement: dict) -> bool:
-    """True when the statement applies to all resources, or all resources of a service."""
+    """True when the statement applies to all resources, or all resources of a service or type."""
     if "NotResource" in statement:
         return True
     for res in _as_list(statement.get("Resource")):
-        if res == "*" or _ARN_ALL.fullmatch(str(res)):
+        res = str(res)
+        if res == "*" or _ARN_ALL.fullmatch(res) or _is_all_of_type(res):
             return True
     return False
 
