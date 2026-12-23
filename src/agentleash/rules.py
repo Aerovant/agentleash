@@ -82,6 +82,13 @@ RULES = {
         "Use SANDBOX or VPC network mode, or remove the execution role. Code steered by an injected prompt "
         "can send the role's credentials or data to the internet.",
     ),
+    "AGT016": (
+        "high",
+        "Role can change agent configuration or guardrails",
+        "Remove these actions from agent and tool roles. Configuration changes belong in a deployment pipeline. "
+        "An agent steered by prompt injection can use them to rewrite its own instructions or tools, or weaken "
+        "its guardrail, and the change persists for every later session.",
+    ),
 }
 
 AGENT_SERVICE_PRINCIPALS = {"bedrock.amazonaws.com", "bedrock-agentcore.amazonaws.com"}
@@ -157,6 +164,24 @@ DESTRUCTIVE_ACTIONS = [
 MODEL_INVOKE_ACTIONS = [
     "bedrock:InvokeModel",
     "bedrock:InvokeModelWithResponseStream",
+]
+
+# Actions that change how an agent behaves after this session: its instructions,
+# tools, knowledge sources, runtime, gateway targets or guardrail.
+# MITRE ATLAS AML.T0081 (Modify AI Agent Configuration); OWASP LLM06:2025 Excessive Agency.
+AGENT_CONFIG_ACTIONS = [
+    "bedrock:UpdateAgent",
+    "bedrock:CreateAgentActionGroup",
+    "bedrock:UpdateAgentActionGroup",
+    "bedrock:AssociateAgentKnowledgeBase",
+    "bedrock:UpdateAgentKnowledgeBase",
+    "bedrock:UpdateGuardrail",
+    "bedrock:DeleteGuardrail",
+    "bedrock-agentcore:UpdateAgentRuntime",
+    "bedrock-agentcore:UpdateHarness",
+    "bedrock-agentcore:UpdateGateway",
+    "bedrock-agentcore:CreateGatewayTarget",
+    "bedrock-agentcore:UpdateGatewayTarget",
 ]
 
 # Resource parts of an ARN (after "arn:partition:service:region:account:") that

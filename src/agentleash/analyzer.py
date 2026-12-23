@@ -141,6 +141,10 @@ def analyze_policy_document(document, ctx: dict) -> list:
         if destructive:
             findings.append(_make("AGT005", ctx, destructive, conditional))
 
+        config = match_actions(specific, R.AGENT_CONFIG_ACTIONS)
+        if config:
+            findings.append(_make("AGT016", ctx, config, conditional))
+
         invoke = match_actions(specific, R.MODEL_INVOKE_ACTIONS)
         if invoke:
             findings.append(_make("AGT006", ctx, invoke, conditional))
