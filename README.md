@@ -79,6 +79,9 @@ Exit status is `1` when any finding is at or above `--fail-on` (default
 | AGT015 | medium | Code interpreter has an execution role and public network access |
 | AGT016 | high | Role can change agent configuration or guardrails (`bedrock:UpdateAgent`, `bedrock:DeleteGuardrail`, `bedrock-agentcore:UpdateGatewayTarget`, ...) |
 
+A service wildcard such as `iam:*` is reported as AGT002 and, when it covers actions
+of a more severe rule, as that rule too: `iam:*` on all resources is also AGT003 (critical).
+
 Rules AGT001 to AGT008 and AGT016 apply to each agent's own role and to the role of each
 Lambda tool. Findings on a tool's role are labelled with the tool name.
 
