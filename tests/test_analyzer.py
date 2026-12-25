@@ -93,8 +93,39 @@ def test_deny_statements_are_ignored():
 def test_service_wildcard_severity_depends_on_service():
     findings = analyze_policy_document(
         _doc({"Effect": "Allow", "Action": ["iam:*", "polly:*"], "Resource": "*"}), CTX)
-    by_evidence = {f.evidence[0]: f.severity for f in findings}
+    by_evidence = {f.evidence[0]: f.severity for f in findings if f.rule_id == "AGT002"}
     assert by_evidence == {"iam:*": "high", "polly:*": "medium"}
+
+
+def test_service_wildcard_feeds_more_severe_category_rules():
+    # iam:* covers iam:PassRole, iam:AttachRolePolicy, ...: critical, not just high
+    findings = analyze_policy_document(_doc({"Effect": "Allow", "Action": "iam:*", "Resource": "*"}), CTX)
+    assert _ids(findings) == ["AGT002", "AGT003"]
+    privesc = [f for f in findings if f.rule_id == "AGT003"][0]
+    assert privesc.severity == "critical"
+    assert "iam:AttachRolePolicy" in privesc.evidence
+
+    # a medium-rated wildcard that covers high-severity actions also gets the high finding
+    findings = analyze_policy_document(
+        _doc({"Effect": "Allow", "Action": ["bedrock-agentcore:*", "guardduty:*"], "Resource": "*"}), CTX)
+    assert _ids(findings) == ["AGT002", "AGT002", "AGT005", "AGT016"]
+
+    # with a Condition both findings are lowered one level, as before
+    findings = analyze_policy_document(
+        _doc({"Effect": "Allow", "Action": "iam:*", "Resource": "*",
+              "Condition": {"Bool": {"aws:MultiFactorAuthPresent": "true"}}}), CTX)
+    assert {f.rule_id: f.severity for f in findings} == {"AGT002": "medium", "AGT003": "high"}
+
+
+def test_service_wildcard_does_not_duplicate_equal_severity_rules():
+    # s3:* and bedrock:* are already high via AGT002; AGT004/AGT005/AGT016/AGT006 add no severity
+    findings = analyze_policy_document(
+        _doc({"Effect": "Allow", "Action": ["s3:*", "bedrock:*", "polly:*"], "Resource": "*"}), CTX)
+    assert _ids(findings) == ["AGT002", "AGT002", "AGT002"]
+
+    # scoped resource: no findings at all, wildcard or not
+    scoped = _doc({"Effect": "Allow", "Action": "iam:*", "Resource": "arn:aws:iam::1:role/app-agent"})
+    assert analyze_policy_document(scoped, CTX) == []
 
 
 def test_privesc_data_destructive_and_model_invoke():
