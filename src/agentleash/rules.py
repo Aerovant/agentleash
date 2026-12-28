@@ -114,6 +114,13 @@ PRIVESC_ACTIONS = [
     "iam:CreateLoginProfile",
     "iam:UpdateLoginProfile",
     "iam:UpdateAssumeRolePolicy",
+    # Removing or replacing a permissions boundary lifts the ceiling on the
+    # role's (or user's) own identity policies.
+    # https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/#iamdeleterolepermissionsboundary
+    "iam:DeleteRolePermissionsBoundary",
+    "iam:PutRolePermissionsBoundary",
+    "iam:DeleteUserPermissionsBoundary",
+    "iam:PutUserPermissionsBoundary",
     "iam:AddUserToGroup",
     "iam:CreateRole",
     "iam:CreateUser",
