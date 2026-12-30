@@ -65,7 +65,7 @@ Exit status is `1` when any finding is at or above `--fail-on` (default
 | --- | --- | --- |
 | AGT001 | critical | Role allows every action on every resource |
 | AGT002 | high / medium | Role allows a whole service on all resources |
-| AGT003 | critical | Role can escalate its own privileges (`iam:PassRole`, `sts:AssumeRole`, `lambda:UpdateFunctionCode`, ...) |
+| AGT003 | critical | Role can escalate its own privileges (`iam:PassRole`, `sts:AssumeRole`, `lambda:UpdateFunctionCode`, `iam:DeleteRolePermissionsBoundary`, ...) |
 | AGT004 | high | Role can read secrets, parameters, objects, keys or tables account-wide |
 | AGT005 | high | Role can destroy resources or disable logging account-wide |
 | AGT006 | medium | Role can invoke any foundation model |

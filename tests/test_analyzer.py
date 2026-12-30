@@ -62,6 +62,33 @@ def test_passrole_on_every_role_is_privesc():
     assert findings[0].evidence == ["iam:PassRole", "lambda:CreateFunction"]
 
 
+def test_permissions_boundary_removal_is_privesc():
+    # An agent that can delete or replace the boundary on every role can lift its own ceiling.
+    for action in ("iam:DeleteRolePermissionsBoundary", "iam:PutRolePermissionsBoundary"):
+        findings = analyze_policy_document(
+            _doc({"Effect": "Allow", "Action": action, "Resource": "arn:aws:iam::111122223333:role/*"}), CTX)
+        assert _ids(findings) == ["AGT003"], action
+        assert findings[0].severity == "critical"
+        assert findings[0].evidence == [action]
+    for action in ("iam:DeleteUserPermissionsBoundary", "iam:PutUserPermissionsBoundary"):
+        findings = analyze_policy_document(_doc({"Effect": "Allow", "Action": action, "Resource": "*"}), CTX)
+        assert _ids(findings) == ["AGT003"], action
+    # a wildcard pattern such as iam:*PermissionsBoundary is matched too
+    findings = analyze_policy_document(
+        _doc({"Effect": "Allow", "Action": "iam:*RolePermissionsBoundary", "Resource": "*"}), CTX)
+    assert findings[0].evidence == ["iam:DeleteRolePermissionsBoundary", "iam:PutRolePermissionsBoundary"]
+
+
+def test_permissions_boundary_actions_not_flagged_when_scoped_or_read_only():
+    # scoped to one named role: not reported (consistent with the other AGT003 actions)
+    scoped = _doc({"Effect": "Allow", "Action": "iam:DeleteRolePermissionsBoundary",
+                   "Resource": "arn:aws:iam::111122223333:role/sandbox-role"})
+    assert analyze_policy_document(scoped, CTX) == []
+    # reading a role, including its boundary, is not escalation
+    read_only = _doc({"Effect": "Allow", "Action": ["iam:GetRole", "iam:ListRolePolicies"], "Resource": "*"})
+    assert analyze_policy_document(read_only, CTX) == []
+
+
 def test_passrole_on_one_named_role_is_not_flagged():
     doc = _doc({"Effect": "Allow", "Action": "iam:PassRole",
                 "Resource": "arn:aws:iam::111122223333:role/agent-tool-role"})
