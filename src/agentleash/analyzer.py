@@ -123,31 +123,31 @@ def analyze_policy_document(document, ctx: dict) -> list:
 
         wildcards = [a for a in actions if _SERVICE_WILDCARD.fullmatch(a)]
         specific = [a for a in actions if a not in wildcards]
+        wildcard_sev = {}
 
         for wc in wildcards:
             service = wc.split(":", 1)[0].lower()
             sev = "high" if service in R.SENSITIVE_SERVICES else "medium"
+            wildcard_sev[wc] = sev
             findings.append(_make("AGT002", ctx, [wc], conditional, severity=sev))
 
-        privesc = match_actions(specific, R.PRIVESC_ACTIONS)
-        if privesc:
-            findings.append(_make("AGT003", ctx, privesc, conditional))
+        def patterns_for(rule_id: str) -> list:
+            # A service wildcard is already reported as AGT002. It also feeds a
+            # category rule only when that rule is more severe, so "iam:*" is not
+            # under-reported as high when it grants critical privilege escalation.
+            rule_idx = R.SEVERITIES.index(R.RULES[rule_id][0])
+            return specific + [wc for wc, sev in wildcard_sev.items() if rule_idx > R.SEVERITIES.index(sev)]
 
-        data = match_actions(specific, R.DATA_READ_ACTIONS)
-        if data:
-            findings.append(_make("AGT004", ctx, data, conditional))
-
-        destructive = match_actions(specific, R.DESTRUCTIVE_ACTIONS)
-        if destructive:
-            findings.append(_make("AGT005", ctx, destructive, conditional))
-
-        config = match_actions(specific, R.AGENT_CONFIG_ACTIONS)
-        if config:
-            findings.append(_make("AGT016", ctx, config, conditional))
-
-        invoke = match_actions(specific, R.MODEL_INVOKE_ACTIONS)
-        if invoke:
-            findings.append(_make("AGT006", ctx, invoke, conditional))
+        for rule_id, targets in (
+            ("AGT003", R.PRIVESC_ACTIONS),
+            ("AGT004", R.DATA_READ_ACTIONS),
+            ("AGT005", R.DESTRUCTIVE_ACTIONS),
+            ("AGT016", R.AGENT_CONFIG_ACTIONS),
+            ("AGT006", R.MODEL_INVOKE_ACTIONS),
+        ):
+            hits = match_actions(patterns_for(rule_id), targets)
+            if hits:
+                findings.append(_make(rule_id, ctx, hits, conditional))
 
     return findings
 
